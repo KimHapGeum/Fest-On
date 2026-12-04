@@ -23,7 +23,7 @@ void main() {
 
   test('회원가입 검증과 로그인', () {
     String? sign(String id, String email, String pw, String pw2, {bool terms = true}) => s.signup(
-        role: Role.participant, loginId: id, name: '새사람', email: email, password: pw, passwordConfirm: pw2,
+        role: Role.participant, loginId: id, name: '새사람', email: email, phone: '01099990000', password: pw, passwordConfirm: pw2,
         termsAgreed: terms);
     expect(sign('new1', 'new@x.com', 'pass1234', 'pass9999'), '비밀번호가 일치하지 않습니다');
     expect(sign('new1', 'new@x.com', 'pass1234', 'pass1234', terms: false), '필수 약관에 모두 동의해주세요');
@@ -40,7 +40,7 @@ void main() {
     s.withdraw();
     expect(s.login(Role.participant, 'user1', 'pass1234'), isNotNull);
     expect(
-        s.signup(role: Role.participant, loginId: 'user1', name: 'a', email: 'testuser@example.com', password: 'pass1234',
+        s.signup(role: Role.participant, loginId: 'user1', name: 'a', email: 'testuser@example.com', phone: '01011112222', password: 'pass1234',
             passwordConfirm: 'pass1234', termsAgreed: true),
         isNull);
   });
@@ -138,6 +138,20 @@ void main() {
 
     // BUG-007: 종료된 행사에도 가이드가 있어야 [종료] 탭이 비지 않는다
     expect(s.guides.any((g) => s.statusOf(s.event(g.eventId)!) == EventStatus.ended), isTrue);
+  });
+
+  test('2차 보고서: 아이디 찾기는 이름과 휴대폰 번호가 모두 맞아야 한다 (BUG-023)', () {
+    String? sign(String id, String email, String phone) => s.signup(
+        role: Role.participant, loginId: id, name: '홍길동', email: email, phone: phone, password: 'pass1234',
+        passwordConfirm: 'pass1234', termsAgreed: true);
+    expect(sign('e2e_find@example.com', 'e2e_find@example.com', '0101234567'), '휴대폰 번호를 정확히 입력해 주세요.');
+    expect(sign('e2e_find@example.com', 'e2e_find@example.com', '010-5555-6666'), isNull);
+    expect(sign('e2e2', 'testuser@example.com', '01055556666'), AppStore.dupEmail); // BUG-019
+    expect(s.findLoginIds('홍길동', '01055556666'), ['e2e*****@example.com']);
+    expect(s.findLoginIds('홍길동', '01012345678'), ['use**']); // 시드 user1
+    expect(s.findLoginIds('홍길동', '01099998888'), isEmpty); // 이름만 같은 번호 (TC-FINDID-013-N)
+    expect(s.findLoginIds('김미가입', '01055556666'), isEmpty);
+    expect(s.findLoginIds('손님0', '01012345678'), isEmpty); // 번호를 등록하지 않은 회원
   });
 
   test('실제 축제 데이터: 지역·종류·기간·좌표가 앱 규칙에 맞다', () {

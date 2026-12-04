@@ -117,10 +117,30 @@ class NetImage extends StatelessWidget {
     return _placeholder();
   }
 
-  Widget _placeholder() => ColoredBox(
-        color: const Color(0xFFDDE1E8),
-        child: Center(child: Text(label, style: const TextStyle(color: muted, fontWeight: FontWeight.w600))),
-      );
+  // 사진이 없는 행사도 빈 칸 대신 행사마다 다른 색의 그림으로 보여 준다
+  static const _tints = [
+    (Color(0xFFFFD6A5), Color(0xFFFF8FA3)),
+    (Color(0xFFB5E2FA), Color(0xFF6C8EF5)),
+    (Color(0xFFC1F0C1), Color(0xFF3FA796)),
+    (Color(0xFFFFF1A8), Color(0xFFF7A440)),
+    (Color(0xFFE2CFFF), Color(0xFF9A6CF0)),
+  ];
+
+  Widget _placeholder() {
+    final (a, b) = _tints[url.codeUnits.fold(0, (s, c) => s + c) % _tints.length];
+    return DecoratedBox(
+      decoration: BoxDecoration(gradient: LinearGradient(colors: [a, b], begin: Alignment.topLeft, end: Alignment.bottomRight)),
+      child: Semantics(
+        label: label,
+        child: Center(
+          child: LayoutBuilder(
+            builder: (_, c) => Icon(label == '지도' ? Icons.map_outlined : Icons.festival_rounded,
+                color: Colors.white.withValues(alpha: 0.9), size: (c.biggest.shortestSide * 0.4).clamp(20, 64)),
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 class StatusBadge extends StatelessWidget {
@@ -199,6 +219,15 @@ class EventTile extends StatelessWidget {
                       Flexible(
                         child: Text('${e.region} · ${store.category(e.categoryId)?.name ?? ''}',
                             style: const TextStyle(color: muted, fontSize: 12), overflow: TextOverflow.ellipsis),
+                      ),
+                      const SizedBox(width: 6),
+                      // 관심순 정렬 기준이 보이게 관심 수를 같이 쓴다
+                      Semantics(
+                        label: '관심 ${store.favoriteCount(e.id)}명',
+                        child: Row(mainAxisSize: MainAxisSize.min, children: [
+                          const Icon(Icons.star_rounded, size: 14, color: Color(0xFFFFB400)),
+                          Text('${store.favoriteCount(e.id)}', style: const TextStyle(color: muted, fontSize: 12)),
+                        ]),
                       ),
                     ]),
                     const SizedBox(height: 6),

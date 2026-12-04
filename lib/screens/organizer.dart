@@ -183,8 +183,8 @@ class _EventFormScreenState extends State<EventFormScreen> {
   /// 입력 중인 면수로 미리 보는 주차 혼잡도 (저장할 때 같은 식으로 계산된다)
   Level get _parkingPreview {
     final total = int.tryParse(_parkingTotal.text), now = int.tryParse(_parkingNow.text);
-    if (total == null || now == null) return Level.unknown;
-    return total == 0 ? Level.busy : AppStore.levelFromRatio(now / total);
+    if (total == null || now == null || total < 1 || now < 0 || now > total) return Level.unknown;
+    return AppStore.levelFromRatio(now / total);
   }
 
   final _focus = <TextEditingController, FocusNode>{};
@@ -198,22 +198,36 @@ class _EventFormScreenState extends State<EventFormScreen> {
     super.dispose();
   }
 
+  /// 칸으로 커서를 옮기고, 화면 밖에 있으면 그 칸이 보이게 스크롤한다.
+  void _focusField(TextEditingController c) {
+    final f = _focusOf(c)..requestFocus();
+    final ctx = f.context;
+    if (ctx != null) Scrollable.ensureVisible(ctx, alignment: 0.3, duration: const Duration(milliseconds: 250));
+  }
+
   Future<void> _save() async {
     // 화면 위에서부터 첫 빈 필수 칸으로 커서를 옮겨 어디가 비었는지 바로 보이게 한다
     final empty = [_name, _desc, _capacity, _address].where((c) => c.text.trim().isEmpty).firstOrNull;
     if (empty != null) {
-      _focusOf(empty).requestFocus();
-      return toast(context, '필수 항목(축제 제목 등)을 입력해주세요');
+      _focusField(empty);
+      return toast(context, empty == _capacity ? '수용 인원을 숫자로 입력해 주세요' : '필수 항목(축제 제목 등)을 입력해주세요');
     }
     final lat = double.tryParse(_lat.text), lng = double.tryParse(_lng.text);
     final cap = int.tryParse(_capacity.text);
     final total = int.tryParse(_parkingTotal.text), current = int.tryParse(_parkingNow.text);
+    if (total != null && total < 1) {
+      _focusField(_parkingTotal);
+      return toast(context, '총 면수는 1 이상으로 입력해 주세요.');
+    }
     if (total != null && current != null && current > total) {
-      _focusOf(_parkingNow).requestFocus();
+      _focusField(_parkingNow);
       return toast(context, '현재 대수는 총 면수보다 클 수 없습니다.');
     }
     if (lat == null || lng == null || lat.abs() > 90 || lng.abs() > 180) return toast(context, '위도·경도를 숫자로 바르게 입력해 주세요');
-    if (cap == null) return toast(context, '수용 인원을 숫자로 입력해 주세요');
+    if (cap == null || cap < 1) {
+      _focusField(_capacity);
+      return toast(context, '수용 인원을 숫자로 입력해 주세요');
+    }
     if (_cat == null) return toast(context, '행사 종류를 골라 주세요');
     final draft = Event(
       id: _old?.id ?? 0,
@@ -238,6 +252,7 @@ class _EventFormScreenState extends State<EventFormScreen> {
     );
     final (id, err) = await actPair('saveEvent', {'event': eventToJson(draft)});
     if (!mounted) return;
+    if (err == netError) return toast(context, '행사 등록에 실패했습니다. 네트워크 연결을 확인한 후 다시 시도해 주세요.');
     if (err != null) return toast(context, err);
     final now = int.tryParse(_parkingNow.text);
     if (now != null && draft.parkingTotal != null) await actErr('updateParking', {'eventId': id, 'current': now});
@@ -283,8 +298,11 @@ class _EventFormScreenState extends State<EventFormScreen> {
         title: Text(_old == null ? '행사 등록' : '행사 수정'),
       ),
       bottomNavigationBar: bottomAction('작성 완료', _save),
-      body: ListView(
+      // ListView는 화면 밖 칸을 만들지 않아 거기로 커서를 옮길 수 없다. 모든 칸이 늘 있게 Column으로 둔다
+      body: SingleChildScrollView(
         padding: const EdgeInsets.all(16),
+        child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Semantics(
             button: true,
@@ -424,6 +442,7 @@ class _EventFormScreenState extends State<EventFormScreen> {
             _field(_program, '진행 프로그램', lines: 2),
           ]),
         ],
+        ),
       ),
     );
   }

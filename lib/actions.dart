@@ -26,6 +26,7 @@ Object? runAction(AppStore s, String name, Map<String, Object?> a) {
         loginId: str('loginId'),
         name: str('name'),
         email: str('email'),
+        phone: a['phone'] as String? ?? '',
         password: str('password'),
         passwordConfirm: str('passwordConfirm'),
         termsAgreed: a['termsAgreed'] == true,
@@ -37,7 +38,7 @@ Object? runAction(AppStore s, String name, Map<String, Object?> a) {
       s.withdraw();
       return null;
     case 'findLoginIds':
-      return s.findLoginIds(str('name'));
+      return s.findLoginIds(str('name'), str('phone'));
     case 'changePassword':
       return s.changePassword(str('current'), str('next'), str('confirm'));
     case 'updateProfile':

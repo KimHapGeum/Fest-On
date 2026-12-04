@@ -52,6 +52,8 @@ class AppStore extends ChangeNotifier {
   static String? checkPassword(String pw) => _pwRule.hasMatch(pw) ? null : '비밀번호는 영문+숫자 6~16자로 입력해주세요';
   /// 010은 11자리, 예전 번호(011·016~019)는 10~11자리. 하이픈·공백은 무시한다.
   static bool isPhone(String s) => RegExp(r'^(010\d{8}|01[16-9]\d{7,8})$').hasMatch(s.replaceAll(RegExp(r'[-\s]'), ''));
+  static String digitsOf(String s) => s.replaceAll(RegExp(r'\D'), '');
+  static const dupEmail = '이미 가입된 이메일입니다. 로그인하거나 비밀번호 찾기를 이용해 주세요.';
   static String? checkEmail(String email) =>
       _emailRule.hasMatch(email.trim()) ? null : '올바른 이메일 주소 형식으로 입력해 주세요';
 
@@ -69,6 +71,7 @@ class AppStore extends ChangeNotifier {
     required String loginId,
     required String name,
     required String email,
+    required String phone,
     required String password,
     required String passwordConfirm,
     required bool termsAgreed,
@@ -76,13 +79,14 @@ class AppStore extends ChangeNotifier {
     loginId = loginId.trim();
     email = email.trim();
     if (loginId.isEmpty || name.trim().isEmpty) return '아이디와 이름을 입력해 주세요';
+    if (!isPhone(phone)) return '휴대폰 번호를 정확히 입력해 주세요.';
     final e = checkEmail(email) ?? checkPassword(password);
     if (e != null) return e;
     if (password != passwordConfirm) return '비밀번호가 일치하지 않습니다';
     if (!termsAgreed) return '필수 약관에 모두 동의해주세요';
     final live = _table(role).where((m) => m.deletedAt == null);
     if (live.any((m) => m.loginId == loginId)) return '이미 사용 중인 아이디입니다';
-    if (live.any((m) => m.email.toLowerCase() == email.toLowerCase())) return '이미 가입된 이메일입니다';
+    if (live.any((m) => m.email.toLowerCase() == email.toLowerCase())) return dupEmail;
     _table(role).add(Member(
       id: nextId(),
       role: role,
@@ -90,6 +94,7 @@ class AppStore extends ChangeNotifier {
       passwordHash: hash(password),
       name: name.trim(),
       email: email,
+      phone: digitsOf(phone),
       termsAgreedAt: now(),
     ));
     notifyListeners();
@@ -152,12 +157,15 @@ class AppStore extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// 이름으로 가입 아이디를 찾아 가린 값으로 돌려준다.
-  /// shortcut: 정의서에 전화번호 컬럼이 없어 이름만 맞춰 본다. 본인인증 서비스를 붙이면 인증 결과의 이름·번호로 찾는다.
-  List<String> findLoginIds(String name) => [
-        ...participants,
-        ...organizers,
-      ].where((m) => m.deletedAt == null && m.name == name.trim()).map((m) => _mask(m.loginId ?? m.email)).toList();
+  /// 이름과 휴대폰 번호가 모두 맞는 회원의 가입 아이디를 가린 값으로 돌려준다. 번호를 등록하지 않은 회원은 찾지 않는다.
+  /// shortcut: 번호가 본인 것인지는 시연용 인증번호로만 본다. 본인인증 서비스를 붙이면 인증 결과의 이름·번호로 찾는다.
+  List<String> findLoginIds(String name, String phone) {
+    final p = digitsOf(phone);
+    return [...participants, ...organizers]
+        .where((m) => m.deletedAt == null && m.name == name.trim() && m.phone != null && m.phone == p)
+        .map((m) => _mask(m.loginId ?? m.email))
+        .toList();
+  }
 
   static String _mask(String s) {
     final at = s.indexOf('@');

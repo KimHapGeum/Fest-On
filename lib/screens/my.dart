@@ -22,7 +22,7 @@ Future<String?> pickImage(BuildContext context) async {
   }
   final bytes = await f.readAsBytes();
   if (bytes.length > 5 * 1024 * 1024) {
-    if (context.mounted) toast(context, '5MB 이하의 이미지만 올릴 수 있습니다');
+    if (context.mounted) toast(context, '5MB 이하의 이미지 파일만 첨부할 수 있습니다.');
     return null;
   }
   try {
@@ -247,7 +247,7 @@ class _EventHistoryScreenState extends State<EventHistoryScreen> {
                 onSelect: (f) => setState(() => _filter = f),
               ),
               const SizedBox(height: 12),
-              if (list.isEmpty) EmptyView(rows.isEmpty ? (widget.visits ? '방문 기록이 없습니다' : '관심 행사가 없습니다') : '검색 결과가 없습니다'),
+              if (list.isEmpty) EmptyView(rows.isEmpty ? (widget.visits ? '방문 기록이 없습니다' : '관심 행사가 없습니다') : (widget.visits ? '조건에 맞는 방문 기록이 없습니다.' : '검색 결과가 없습니다')),
               for (final (e, sub) in list)
                 Padding(
                   padding: const EdgeInsets.only(bottom: 10),

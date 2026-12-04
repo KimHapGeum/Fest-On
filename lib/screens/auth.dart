@@ -194,6 +194,7 @@ class _SignupScreenState extends State<SignupScreen> {
   final _id = TextEditingController();
   final _name = TextEditingController();
   final _email = TextEditingController();
+  final _phone = TextEditingController();
   final _pw = TextEditingController();
   final _pw2 = TextEditingController();
   var _terms = false;
@@ -224,6 +225,7 @@ class _SignupScreenState extends State<SignupScreen> {
       'loginId': _id.text,
       'name': _name.text,
       'email': _email.text,
+      'phone': _phone.text,
       'password': _pw.text,
       'passwordConfirm': _pw2.text,
       'termsAgreed': true,
@@ -266,6 +268,12 @@ class _SignupScreenState extends State<SignupScreen> {
               controller: _email,
               keyboardType: TextInputType.emailAddress,
               decoration: const InputDecoration(hintText: '이메일주소')),
+          const SizedBox(height: 10),
+          // 아이디 찾기가 이름과 휴대폰 번호로 찾아서 가입할 때 받는다
+          TextField(
+              controller: _phone,
+              keyboardType: TextInputType.phone,
+              decoration: const InputDecoration(hintText: '휴대폰 번호 (숫자만)')),
           const SizedBox(height: 10),
           TextField(
             controller: _pw,
@@ -353,10 +361,11 @@ class _FindIdScreenState extends State<FindIdScreen> {
   Future<void> _find() async {
     if (_sentCode == null) return toast(context, '인증번호를 먼저 받아 주세요');
     if (_left <= 0) return toast(context, '인증 시간이 만료되었습니다. 인증번호를 다시 받아주세요');
+    if (_code.text.trim().length != 6) return toast(context, '인증번호 6자리를 입력해 주세요.');
     if (_code.text.trim() != _sentCode) return toast(context, '인증번호가 일치하지 않습니다. 다시 확인해 주세요');
     final List<String> ids;
     try {
-      ids = (await act('findLoginIds', {'name': _name.text}) as List).cast<String>();
+      ids = (await act('findLoginIds', {'name': _name.text, 'phone': _phone.text}) as List).cast<String>();
     } on ApiError catch (e) {
       if (mounted) toast(context, e.message);
       return;
@@ -367,7 +376,7 @@ class _FindIdScreenState extends State<FindIdScreen> {
       context: context,
       builder: (c) => AlertDialog(
         title: const Text('아이디 찾기 결과'),
-        content: Text(ids.isEmpty ? '일치하는 회원이 없습니다' : '가입된 아이디\n\n${ids.join('\n')}'),
+        content: Text(ids.isEmpty ? '입력한 정보로 가입된 계정이 없습니다.' : '가입된 아이디\n\n${ids.join('\n')}'),
         actions: [TextButton(onPressed: () => Navigator.pop(c), child: const Text('확인'))],
       ),
     );
@@ -463,7 +472,12 @@ class _FindPwScreenState extends State<FindPwScreen> {
           FilledButton(onPressed: _send, child: const Text('재설정 링크 받기')),
           const SizedBox(height: 24),
           if (_sent) ...[
-            const NoticeRow(icon: Icons.check, title: '이메일을 확인해 주세요', sub: '메일이 오지 않으면 스팸함도 확인해 주세요.'),
+            const NoticeRow(
+              icon: Icons.check,
+              title: '비밀번호 재설정 링크를 보냈습니다. 이메일을 확인해 주세요.',
+              // 가입하지 않은 이메일도 같은 안내를 보여 계정이 있는지 드러내지 않는다
+              sub: '존재하지 않는 이메일이거나 발송이 완료되었습니다. 메일이 오지 않으면 스팸함도 확인해 주세요.',
+            ),
             const SizedBox(height: 24),
           ],
           const Text('가입한 이메일 주소가 기억나지 않으신가요?', style: TextStyle(color: muted)),

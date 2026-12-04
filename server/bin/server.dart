@@ -149,12 +149,12 @@ class FestServer {
 
   Future<Response> _upload(Request r) async {
     if (_viewer(_token(r)) == null) return _json({'error': '로그인이 필요합니다'}, 401);
-    if ((r.contentLength ?? 0) > _maxImage * 2) return _json({'error': '5MB 이하의 이미지만 올릴 수 있습니다'}, 400);
+    if ((r.contentLength ?? 0) > _maxImage * 2) return _json({'error': '5MB 이하의 이미지 파일만 첨부할 수 있습니다.'}, 400);
     final body = jsonDecode(await r.readAsString()) as Map<String, Object?>;
     final ext = (body['name'] as String).split('.').last.toLowerCase();
     if (!_imageTypes.containsKey(ext)) return _json({'error': '이미지 파일만 첨부 가능합니다'}, 400);
     final bytes = base64Decode(body['data'] as String);
-    if (bytes.length > _maxImage) return _json({'error': '5MB 이하의 이미지만 올릴 수 있습니다'}, 400);
+    if (bytes.length > _maxImage) return _json({'error': '5MB 이하의 이미지 파일만 첨부할 수 있습니다.'}, 400);
     final file = '${store.nextId()}.$ext';
     _images.createSync(recursive: true);
     File('${_images.path}/$file').writeAsBytesSync(bytes);

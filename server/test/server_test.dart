@@ -37,6 +37,11 @@ void main() {
   });
 
   test('로그인하면 세션을 주고, 남의 비밀번호 해시·이메일은 보내지 않는다', () async {
+    // 로그인 전 표에는 user1의 휴대폰 번호가 없다 (아이디 찾기에 쓰는 값)
+    final (_, anon) = await call('GET', 'api/state');
+    expect(((anon['state'] as Map)['participants'] as List).cast<Map>().every((m) => m['phone'] == null), isTrue);
+    expect(app.store.findMember(Role.participant, 1)?.phone, '01012345678');
+
     final bad = await act('login', {'role': 'participant', 'id': 'user1', 'password': 'wrong1'});
     expect(bad['result'], '아이디 또는 비밀번호가 일치하지 않습니다');
     expect(bad.containsKey('token'), isFalse);

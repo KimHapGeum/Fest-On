@@ -10,7 +10,7 @@ DateTime _pp(Object? s) => DateTime.parse(s as String).toLocal();
 
 Map<String, Object?> memberToJson(Member m) => {
       'id': m.id, 'role': m.role.name, 'loginId': m.loginId, 'passwordHash': m.passwordHash, 'name': m.name,
-      'email': m.email, 'address': m.address, 'profileImageUrl': m.profileImageUrl, 'bio': m.bio,
+      'email': m.email, 'phone': m.phone, 'address': m.address, 'profileImageUrl': m.profileImageUrl, 'bio': m.bio,
       'termsAgreedAt': _d(m.termsAgreedAt), 'notifyEnabled': m.notifyEnabled, 'notifySound': m.notifySound,
       'notifyPreview': m.notifyPreview, 'notifyParking': m.notifyParking, 'notifyCrowd': m.notifyCrowd,
       'pushToken': m.pushToken, 'createdAt': _d(m.createdAt), 'updatedAt': _d(m.updatedAt), 'deletedAt': _d(m.deletedAt),
@@ -18,7 +18,7 @@ Map<String, Object?> memberToJson(Member m) => {
 
 Member memberFromJson(Map j) => Member(
       id: j['id'], role: Role.values.byName(j['role']), loginId: j['loginId'], passwordHash: j['passwordHash'],
-      name: j['name'], email: j['email'], address: j['address'], profileImageUrl: j['profileImageUrl'], bio: j['bio'],
+      name: j['name'], email: j['email'], phone: j['phone'], address: j['address'], profileImageUrl: j['profileImageUrl'], bio: j['bio'],
       termsAgreedAt: _p(j['termsAgreedAt']), notifyEnabled: j['notifyEnabled'], notifySound: j['notifySound'],
       notifyPreview: j['notifyPreview'], notifyParking: j['notifyParking'], notifyCrowd: j['notifyCrowd'],
       pushToken: j['pushToken'], createdAt: _pp(j['createdAt']),
@@ -57,7 +57,7 @@ GuideSchedule scheduleFromJson(Map j) => GuideSchedule(
       endAt: _pp(j['endAt']), createdAt: _p(j['createdAt']),
     )..updatedAt = _p(j['updatedAt']) ?? DateTime.now();
 
-/// [viewer]가 있으면 그 회원에게 보낼 값만 남긴다: 남의 비밀번호 해시·이메일·방문·알림, 소셜 연결은 빼고,
+/// [viewer]가 있으면 그 회원에게 보낼 값만 남긴다: 남의 비밀번호 해시·이메일·휴대폰 번호·방문·알림, 소셜 연결은 빼고,
 /// 내 비밀번호 해시는 있다는 표시('*')만 보낸다. [viewer] 없이 [full]이면 서버 파일용으로 전부 담는다.
 Map<String, Object?> dumpState(AppStore s, {Member? viewer, bool full = false}) {
   bool mine(Member m) => viewer != null && m.role == viewer.role && m.id == viewer.id;
@@ -65,7 +65,7 @@ Map<String, Object?> dumpState(AppStore s, {Member? viewer, bool full = false}) 
     final j = memberToJson(m);
     if (full) return j;
     if (!mine(m)) {
-      j.addAll({'loginId': null, 'passwordHash': null, 'email': '', 'pushToken': null});
+      j.addAll({'loginId': null, 'passwordHash': null, 'email': '', 'phone': null, 'pushToken': null});
     } else if (m.passwordHash != null) {
       j['passwordHash'] = '*';
     }

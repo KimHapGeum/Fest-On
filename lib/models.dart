@@ -55,6 +55,7 @@ class Member {
     this.passwordHash,
     required this.name,
     required this.email,
+    this.phone,
     this.address,
     this.profileImageUrl,
     this.bio,
@@ -75,6 +76,7 @@ class Member {
   String? passwordHash;
   String name;
   String email;
+  String? phone; // 숫자만. 아이디 찾기에 쓴다
   String? address;
   String? profileImageUrl;
   String? bio;

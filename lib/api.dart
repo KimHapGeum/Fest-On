@@ -4,6 +4,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart' show ValueNotifier;
 import 'package:http/http.dart' as http;
 
 import 'actions.dart';
@@ -17,8 +18,14 @@ String? sessionToken;
 int _version = -1;
 Timer? _poll;
 
+/// 마지막 서버 요청이 닿지 못했는지. 탭 화면이 이 값을 보고 네트워크 안내를 띄운다.
+final offline = ValueNotifier(false);
+
 Map<String, String> get _headers =>
     {'content-type': 'application/json', if (sessionToken != null) 'authorization': 'Bearer $sessionToken'};
+
+/// 서버에 닿지 못했을 때 보여 주는 문구. 화면이 이 값과 비교해 상황별 문구로 바꿔 보이기도 한다.
+const netError = '네트워크 연결이 원활하지 않습니다. 연결 상태를 확인한 후 다시 시도해 주세요.';
 
 /// 서버에 못 닿았거나 서버가 요청을 거절했을 때.
 class ApiError implements Exception {
@@ -42,8 +49,10 @@ Future<Map<String, Object?>> _send(Future<http.Response> req) async {
   try {
     r = await req.timeout(const Duration(seconds: 10));
   } catch (_) {
-    throw ApiError('서버에 연결할 수 없습니다. 로컬 서버가 켜져 있는지 확인해 주세요');
+    offline.value = true;
+    throw ApiError(netError);
   }
+  offline.value = false;
   final j = jsonDecode(utf8.decode(r.bodyBytes)) as Map<String, Object?>;
   if (r.statusCode != 200) throw ApiError(j['error'] as String? ?? '서버 오류 (${r.statusCode})');
   return j;

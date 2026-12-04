@@ -25,6 +25,7 @@ void seedStore(AppStore s) {
     passwordHash: AppStore.hash('pass1234'),
     name: '홍길동',
     email: 'testuser@example.com',
+    phone: '01012345678',
     bio: '주말마다 동네 축제를 찾아다녀요',
     termsAgreedAt: now,
     notifySound: '기본',

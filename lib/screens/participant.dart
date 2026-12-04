@@ -1,4 +1,5 @@
 import 'package:flutter_map/flutter_map.dart';
+import 'package:geolocator/geolocator.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
@@ -59,7 +60,26 @@ class _TabShellState extends State<TabShell> {
                 ),
             ],
           ),
-          bottomNavigationBar: NavigationBar(
+          bottomNavigationBar: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              // 서버에 닿지 못하면 지금 보이는 목록이 예전 값일 수 있다고 알린다
+              ValueListenableBuilder(
+                valueListenable: offline,
+                builder: (_, off, _) => !off
+                    ? const SizedBox.shrink()
+                    : Container(
+                        width: double.infinity,
+                        color: const Color(0xFFFFF4E5),
+                        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                        child: const Row(children: [
+                          Icon(Icons.wifi_off, size: 18, color: Color(0xFFB54708)),
+                          SizedBox(width: 8),
+                          Expanded(child: Text(netError, style: TextStyle(color: Color(0xFFB54708), fontSize: 13))),
+                        ]),
+                      ),
+              ),
+              NavigationBar(
             selectedIndex: current.value,
             onDestinationSelected: _select,
             backgroundColor: Colors.white,
@@ -74,14 +94,27 @@ class _TabShellState extends State<TabShell> {
                 ),
             ],
           ),
+            ],
+          ),
         ),
       ),
     );
   }
 }
 
-class ParticipantShell extends StatelessWidget {
+class ParticipantShell extends StatefulWidget {
   const ParticipantShell({super.key});
+
+  @override
+  State<ParticipantShell> createState() => _ParticipantShellState();
+}
+
+class _ParticipantShellState extends State<ParticipantShell> {
+  @override
+  void initState() {
+    super.initState();
+    locateMe();
+  }
 
   @override
   Widget build(BuildContext context) => TabShell(
@@ -98,7 +131,7 @@ class ParticipantShell extends StatelessWidget {
 Future<T?> push<T>(BuildContext context, Widget w) =>
     Navigator.of(context).push<T>(MaterialPageRoute(builder: (_) => w));
 
-// shortcut: 위치 권한·GPS 없이 사용자가 고른 지역의 대표 좌표를 현위치로 쓴다. geolocator를 붙이면 실제 좌표를 첫 값으로 넣는다.
+/// 현위치. 처음에는 GPS 좌표를 쓰고, 상단바에서 지역을 고르면 그 지역의 대표 좌표를 쓴다.
 class Place {
   const Place(this.region, this.area, this.point);
   final String region; // 행사 지역 값(event.region)과 같은 시·도 이름. 홈 지역 필터가 이 값을 쓴다
@@ -134,6 +167,68 @@ const placeTree = <String, List<(String, LatLng)>>{
 
 /// 지금 고른 지역. 상단바 지역 버튼으로 바꾸고, 지도 중심·"내 주변" 거리·홈 지역 필터가 이 값을 따른다.
 final currentPlace = ValueNotifier(const Place('서울', '중구', LatLng(37.5665, 126.9780)));
+
+/// GPS로 현위치를 못 잡았을 때 true. 홈·지도가 위치 권한 안내를 띄운다.
+final locationDenied = ValueNotifier(false);
+
+/// 위치 권한을 받아 GPS 좌표를 현위치로 둔다. 이름은 좌표에서 가장 가까운 시·군·구 대표 좌표의 이름을 쓴다.
+/// shortcut: 주소 변환(역지오코딩) 없이 [placeTree]의 대표 좌표 중 가장 가까운 곳 이름을 쓴다. 지역이 더 필요하면 표를 늘리거나 지오코딩 API를 붙인다.
+/// 성공하면 true.
+Future<bool> locateMe() async {
+  try {
+    if (!await Geolocator.isLocationServiceEnabled()) throw StateError('위치 서비스 꺼짐');
+    var p = await Geolocator.checkPermission();
+    if (p == LocationPermission.denied) p = await Geolocator.requestPermission();
+    if (p == LocationPermission.denied || p == LocationPermission.deniedForever) throw StateError('위치 권한 거부');
+    final pos = await Geolocator.getCurrentPosition(
+      locationSettings: const LocationSettings(accuracy: LocationAccuracy.medium, timeLimit: Duration(seconds: 10)),
+    );
+    currentPlace.value = nearestPlace(LatLng(pos.latitude, pos.longitude));
+    locationDenied.value = false;
+    return true;
+  } catch (_) {
+    // 권한 거부·위치 서비스 꺼짐·시간 초과·플러그인 없음(시험)이면 고른 지역을 그대로 쓴다
+    locationDenied.value = true;
+    return false;
+  }
+}
+
+/// [p]에서 가장 가까운 시·군·구 이름을 붙인 현위치. 좌표는 [p] 그대로 둔다.
+Place nearestPlace(LatLng p) {
+  const dist = Distance();
+  Place? best;
+  var bestM = double.infinity;
+  placeTree.forEach((region, areas) {
+    for (final (area, point) in areas) {
+      final m = dist.as(LengthUnit.Meter, p, point);
+      if (m < bestM) (bestM, best) = (m, Place(region, area, p));
+    }
+  });
+  return best!;
+}
+
+const locationDeniedHome = '위치 정보를 가져올 수 없습니다. 위치 권한을 허용해 주세요.';
+const locationDeniedMap = '주변 행사를 보려면 위치 권한이 필요합니다. 설정에서 위치 권한을 허용해 주세요.';
+
+/// 위치 권한 안내 한 줄
+Widget locationNotice(String text) => ValueListenableBuilder(
+  valueListenable: locationDenied,
+  builder: (_, denied, _) => !denied
+      ? const SizedBox.shrink()
+      : Container(
+          width: double.infinity,
+          color: brandSoft,
+          padding: const EdgeInsets.fromLTRB(16, 4, 4, 4),
+          child: Row(
+            children: [
+              const Icon(Icons.location_off, size: 18, color: brand),
+              const SizedBox(width: 8),
+              Expanded(child: Text(text, style: const TextStyle(fontSize: 13))),
+              TextButton(onPressed: locateMe, child: const Text('다시 시도')),
+            ],
+          ),
+        ),
+);
 
 Widget _sheetHead(String text) => Padding(
   padding: const EdgeInsets.fromLTRB(16, 4, 16, 10),
@@ -378,6 +473,7 @@ class _HomeScreenState extends State<HomeScreen> {
           final list = store.searchEvents(sort: _sort, region: _region, source: source);
           return Column(
             children: [
+              if (!widget.organizer) locationNotice(locationDeniedHome),
               // 피그마: 최신순 · 관심순 · 지역 버튼이 배너 위에 있다
               Container(
                 color: Colors.white,
@@ -563,6 +659,14 @@ class _MapScreenState extends State<MapScreen> {
 
   void _recenter() => _map.move(currentPlace.value.point, 12.5);
 
+  /// GPS를 다시 읽어 지도 중심을 옮긴다. 못 읽으면 위치 권한 안내를 띄운다.
+  Future<void> _locate() async {
+    final ok = await locateMe();
+    if (!mounted) return;
+    if (!ok) toast(context, locationDeniedMap);
+    _recenter();
+  }
+
   void _zoom(double d) {
     final cam = _map.camera;
     _map.move(cam.center, (cam.zoom + d).clamp(3, 18).toDouble());
@@ -593,6 +697,7 @@ class _MapScreenState extends State<MapScreen> {
           list.sort((a, b) => km(a).compareTo(km(b)));
           return Column(
             children: [
+              locationNotice(locationDeniedMap),
               SizedBox(
                 height: MediaQuery.sizeOf(context).height * 0.42,
                 child: Stack(
@@ -663,7 +768,7 @@ class _MapScreenState extends State<MapScreen> {
                         children: [
                           _mapButton(Icons.add, '확대', () => _zoom(1)),
                           _mapButton(Icons.remove, '축소', () => _zoom(-1)),
-                          _mapButton(Icons.my_location, '현위치로', _recenter),
+                          _mapButton(Icons.my_location, '현위치로', _locate),
                         ],
                       ),
                     ),
@@ -730,6 +835,15 @@ class _EventListScreenState extends State<EventListScreen> {
   DateTimeRange? _range;
   var _sort = '최신순';
 
+  /// 당겨서 새로고침. 서버에 닿지 못하면 안내한다.
+  Future<void> _refresh() async {
+    try {
+      await pull();
+    } on ApiError catch (e) {
+      if (mounted) toast(context, e.message);
+    }
+  }
+
   Future<void> _pickRange() async {
     final now = store.now();
     final r = await showDateRangePicker(
@@ -773,7 +887,10 @@ class _EventListScreenState extends State<EventListScreen> {
             to: _range?.end,
             sort: _sort,
           );
-          return ListView(
+          return RefreshIndicator(
+            onRefresh: _refresh,
+            child: ListView(
+            physics: const AlwaysScrollableScrollPhysics(),
             padding: const EdgeInsets.all(16),
             children: [
               SearchField(hint: '축제 및 행사 검색', onChanged: (v) => setState(() => _q = v)),
@@ -824,6 +941,7 @@ class _EventListScreenState extends State<EventListScreen> {
                   ),
                 ),
             ],
+          ),
           );
         },
       ),
@@ -965,7 +1083,7 @@ class EventDetailScreen extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        '${e.region} · ${store.category(e.categoryId)?.name ?? ''}',
+                        '${e.region} · ${store.category(e.categoryId)?.name ?? ''} · 관심 ${store.favoriteCount(e.id)}명',
                         style: const TextStyle(color: muted),
                       ),
                       const SizedBox(height: 4),
