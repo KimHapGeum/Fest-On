@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_map/flutter_map.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:latlong2/latlong.dart';
@@ -408,9 +410,15 @@ Future<bool> locateMe() async {
     var p = await Geolocator.checkPermission();
     if (p == LocationPermission.denied) p = await Geolocator.requestPermission();
     if (p == LocationPermission.denied || p == LocationPermission.deniedForever) throw StateError('위치 권한 거부');
-    final pos = await Geolocator.getCurrentPosition(
-      locationSettings: const LocationSettings(accuracy: LocationAccuracy.medium, timeLimit: Duration(seconds: 10)),
-    );
+    Position pos;
+    try {
+      pos = await Geolocator.getCurrentPosition(
+        locationSettings: const LocationSettings(accuracy: LocationAccuracy.medium, timeLimit: Duration(seconds: 10)),
+      );
+    } on TimeoutException {
+      // 에뮬레이터·실내처럼 새 위치가 10초 안에 안 오면 기기가 마지막으로 알던 위치를 쓴다
+      pos = await Geolocator.getLastKnownPosition() ?? (throw StateError('위치 없음'));
+    }
     currentPlace.value = nearestPlace(LatLng(pos.latitude, pos.longitude));
     locationDenied.value = false;
     return true;
