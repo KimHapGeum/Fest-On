@@ -94,10 +94,15 @@ void main() {
   });
 
   test('GPS 좌표에서 가장 가까운 지역 이름 (BUG-025)', () {
-    expect(nearestPlace(const LatLng(37.5665, 126.9780)).name, '서울 중구');
+    expect(nearestPlace(const LatLng(37.5636, 126.9834)).name, '서울 중구'); // 명동
     final busan = nearestPlace(const LatLng(35.1796, 129.0756));
     expect(busan.region, '부산');
     expect(busan.point, const LatLng(35.1796, 129.0756)); // 좌표는 GPS 값 그대로
+    expect(busan.name, '부산 연제구'); // 부산시청
+    expect(nearestPlace(const LatLng(35.1588, 129.1604)).name, '부산 해운대구'); // 해운대해수욕장
+    expect(nearestPlace(const LatLng(36.3621, 127.3446)).name, '충청 대전 유성구'); // 충남대
+    expect(nearestPlace(const LatLng(33.2457, 126.5649)).name, '제주 서귀포시');
+    expect(placeTree.values.expand((a) => a).length, 230);
   });
 
   testWidgets('서버에 닿지 못하면 탭 화면에 네트워크 안내 (BUG-018)', (t) async {
