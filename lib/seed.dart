@@ -102,7 +102,7 @@ void seedStore(AppStore s) {
   for (final r in realEvents) {
     // 축제 시각은 한국 현지 시각이다. +09:00을 떼고 읽어야 기기 시간대가 달라도(에뮬레이터 GMT) 날짜가 밀리지 않는다
     final start = DateTime.parse(r.start.substring(0, 19)), end = DateTime.parse(r.end.substring(0, 19));
-    s.events.add(Event(
+    final e = Event(
       id: ++id,
       organizerId: public.id,
       name: r.name,
@@ -120,7 +120,14 @@ void seedStore(AppStore s) {
       longitude: r.lng,
       capacity: 1000, // shortcut: 원본에 수용 인원이 없어 혼잡도 계산용 기본값을 둔다. 개최자 확인 값이 오면 바꾼다
       createdAt: now.subtract(const Duration(days: 2)),
-    ));
+    );
+    s.events.add(e);
+    // 가이드: TourAPI 소개정보의 행사 장소·프로그램. 원본에 시간표가 없어 일정(GuideSchedule)은 만들지 않는다
+    if (r.program.isNotEmpty) {
+      s.guides.add(EventGuide(
+          id: ++id, eventId: e.id, guideName: r.place.isEmpty ? '행사장 안내' : r.place, mapImageUrl: 'placeholder:map',
+          program: r.program, qrToken: AppStore.newQrToken(), createdAt: e.createdAt));
+    }
   }
   s.seq = id; // 새로 만드는 번호(nextId)가 행사 번호와 겹치지 않게 그 뒤부터 쓴다
 

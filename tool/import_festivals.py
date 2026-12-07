@@ -170,14 +170,18 @@ def rows_from_tourapi(path: str):
         d = lambda s: f'{s[:4]}-{s[4:6]}-{s[6:8]}'
         tel = ' '.join(p for p in (plain(x.get('telname', '')), x.get('tel', '').strip()) if p)
         homepage = re.search(r'https?://[^\s"<>]+', x.get('homepage', '') or '')
-        visit = [f'{label}: {v}' for label, v in (('장소', x.get('addr2', '').strip()), ('문의', tel),
-                                                   ('홈페이지', homepage[0] if homepage else '')) if v]
+        it = {k: plain(v) for k, v in x.get('intro', {}).items()}  # 소개정보(detailIntro2). 없으면 빈 칸
+        place = it.get('eventplace') or x.get('addr2', '').strip()
+        visit = [f'{label}: {v}' for label, v in (('장소', place), ('운영 시간', it.get('playtime', '')),
+                                                   ('이용 요금', it.get('usetimefestival', '')), ('관람 연령', it.get('agelimit', '')),
+                                                   ('문의', tel), ('홈페이지', homepage[0] if homepage else '')) if v]
         yield {
             'name': x['title'].strip(),
             'image': x.get('firstimage', '').strip(),
             'desc': plain(x.get('overview', '')) or x['title'].strip(),
             'visit': '\n'.join(visit),
-            'program': '',
+            'program': it.get('program', ''),
+            'place': place,
             'start': d(x['eventstartdate']) + 'T00:00:00+09:00',
             'end': d(x['eventenddate']) + 'T23:59:59+09:00',
             'address': x['addr1'].strip(),
@@ -239,6 +243,9 @@ def main(paths):
                 if old[0]['desc'] == old[0]['name'] and r['desc'] != r['name']:  # 소개가 이름뿐이었으면 채운다
                     old[0]['desc'] = r['desc']
                     skipped['desc_filled'] = skipped.get('desc_filled', 0) + 1
+                if not old[0]['program'] and r.get('program'):  # 프로그램·장소(가이드용)는 TourAPI 소개정보로 채운다
+                    old[0]['program'], old[0]['place'] = r['program'], r.get('place', '')
+                    skipped['program_filled'] = skipped.get('program_filled', 0) + 1
                 if old[3] in ('district', 'province') and in_korea(r['lat'], r['lng']):
                     old[1], old[2], old[3] = float(r['lat']), float(r['lng']), 'source'
                     skipped['coords_fixed'] += 1
@@ -257,14 +264,14 @@ def main(paths):
         '// 자동 생성 파일: tool/import_festivals.py가 만든다. 직접 고치지 말고 CSV를 고쳐 다시 만든다.',
         '// 출처별 이용 조건(이미지·글 재사용)은 확인 전이라 공개 배포 전에 확인이 필요하다.',
         '',
-        'typedef RealEvent = ({String name, String image, String desc, String visit, String program, String start,',
-        '    String end, String region, int cat, String address, double lat, double lng, String source});',
+        'typedef RealEvent = ({String name, String image, String desc, String visit, String program, String place,',
+        '    String start, String end, String region, int cat, String address, double lat, double lng, String source});',
         '',
         'const realEvents = <RealEvent>[',
     ]
     for r, lat, lng, _ in out:
         fields = dict(name=r['name'], image=r['image'], desc=r['desc'], visit=r['visit'], program=r['program'],
-                      start=r['start'], end=r['end'], region=r.get('region') or region_of(r['address']))
+                      place=r.get('place', ''), start=r['start'], end=r['end'], region=r.get('region') or region_of(r['address']))
         body = ', '.join(f'{k}: {dart_str(v)}' for k, v in fields.items())
         body += f", cat: {category_of(r['name'], r['kind'])}, address: {dart_str(r['address'])}"
         body += f", lat: {lat:.6f}, lng: {lng:.6f}, source: {dart_str(r['source'])}"

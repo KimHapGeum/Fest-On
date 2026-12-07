@@ -2,7 +2,7 @@
 
     TOUR_API_KEY=<일반 인증키(Decoding)> python -I tool/fetch_tourapi.py
 
-인증키는 환경 변수로만 받는다. 코드나 저장소에 넣지 않는다.
+인증키는 환경 변수나 사용자 폴더의 ~/.tourapi_key 파일로만 받는다. 코드나 저장소에 넣지 않는다.
 받은 파일은 import_festivals.py에 다른 CSV와 함께 넘기면 된다.
 """
 import json
@@ -30,12 +30,15 @@ def page(key: str, no: int, rows: int = 500) -> dict:
 
 DETAIL_URL = 'https://apis.data.go.kr/B551011/KorService2/detailCommon2'
 DETAIL_FIELDS = ('overview', 'homepage', 'telname')
+# 소개정보(detailIntro2): 행사 가이드에 쓰는 장소·시간·프로그램
+INTRO_URL = 'https://apis.data.go.kr/B551011/KorService2/detailIntro2'
+INTRO_FIELDS = ('eventplace', 'playtime', 'program', 'subevent', 'agelimit', 'usetimefestival', 'spendtimefestival')
 
 
-def detail(key: str, content_id: str) -> dict:
+def detail(key: str, content_id: str, url: str = DETAIL_URL) -> dict:
     q = urllib.parse.urlencode({'serviceKey': key, 'MobileOS': 'ETC', 'MobileApp': 'Raduna', '_type': 'json',
-                                'contentId': content_id})
-    with urllib.request.urlopen(f'{DETAIL_URL}?{q}', timeout=60) as r:
+                                'contentId': content_id, **({'contentTypeId': '15'} if url == INTRO_URL else {})})
+    with urllib.request.urlopen(f'{url}?{q}', timeout=60) as r:
         data = json.load(r)
     head = data['response']['header']
     if head['resultCode'] != '0000':
@@ -59,9 +62,10 @@ def save(items):
 
 
 def main():
-    key = os.environ.get('TOUR_API_KEY')
+    key_file = Path.home() / '.tourapi_key'
+    key = os.environ.get('TOUR_API_KEY') or (key_file.read_text(encoding='utf-8-sig').strip() if key_file.exists() else '')
     if not key:
-        sys.exit('TOUR_API_KEY 환경 변수에 일반 인증키를 넣어 주세요')
+        sys.exit('TOUR_API_KEY 환경 변수나 ~/.tourapi_key 파일에 일반 인증키를 넣어 주세요')
     old = {x['contentid']: x for x in json.loads(OUT.read_text(encoding='utf-8'))} if OUT.exists() else {}
     items, no = [], 1
     while True:
@@ -72,7 +76,7 @@ def main():
             break
         no += 1
     for x in items:  # 전에 받은 상세 정보는 다시 묻지 않게 옮겨 둔다
-        for f in DETAIL_FIELDS:
+        for f in DETAIL_FIELDS + ('intro',):
             if f in old.get(x['contentid'], {}):
                 x[f] = old[x['contentid']][f]
     save(items)
@@ -91,6 +95,19 @@ def main():
     finally:
         save(items)
         print(f"상세 받음: {sum(1 for x in items if 'overview' in x)}/{len(items)}")
+
+    # 소개정보(가이드용). 위와 같이 한도에 걸리면 저장하고 멈추고, 다시 돌리면 남은 것만 받는다
+    todo = [x for x in items if 'intro' not in x]
+    try:
+        for i, x in enumerate(todo, 1):
+            d = detail(key, x['contentid'], INTRO_URL)
+            x['intro'] = {f: (d.get(f) or '').strip() for f in INTRO_FIELDS}
+            if i % 50 == 0:
+                save(items)
+                print(f'소개 {i}/{len(todo)}', flush=True)
+    finally:
+        save(items)
+        print(f"소개 받음: {sum(1 for x in items if 'intro' in x)}/{len(items)}")
 
 
 if __name__ == '__main__':
